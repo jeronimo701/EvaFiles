@@ -1,0 +1,26 @@
+{
+  "version": "1.1.6",
+  "apks": [
+    {
+      "file": "EvaFiles-1.1.6.apk",
+      "package": "app.evafiles.android",
+      "version_code": "18",
+      "version": "1.1.6",
+      "sha256": "20435665f6c913c74662f9079d8e84e53a1b2f435d4cc9f4693e43063eb0c0d4",
+      "bytes": 14906407,
+      "debuggable": false,
+      "emulator_launch": true,
+      "signature_verified": true,
+      "certificate_sha256": "23181033f6f9f79dd03451e8ad85f8d026a920f582cfb8f9a142ab38d26e20b8"
+    }
+  ],
+  "min_android": "8.0",
+  "min_sdk": 26,
+  "source_archive": "EvaFiles-1.1.6-source.zip",
+  "source_sha256": "95ee48d5e9d5723cf8a80ef0f4403cae499931eb3ac0f68149b44b795bbc9781",
+  "source_secret_pattern_scan": "no matches",
+  "unit_tests": 51,
+  "node_test_scenarios": null,
+  "physical_phone_tested": false,
+  "signing_keys_in_source": false
+}
