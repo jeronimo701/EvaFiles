@@ -1,0 +1,10 @@
+<resources>
+  <style name="Theme.EvaFiles.Telegram" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">#211829</item>
+    <item name="android:colorAccent">#DFC2FF</item>
+    <item name="android:colorControlActivated">#DFC2FF</item>
+    <item name="android:statusBarColor">#211829</item>
+    <item name="android:navigationBarColor">#211829</item>
+    <item name="android:windowLightStatusBar">false</item>
+  </style>
+</resources>

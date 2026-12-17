@@ -17,6 +17,7 @@ internal fun folderTargetSafe(source: Path, destinationParent: Path): Boolean =
 /** Plain local folders only; no provider operations, path traversal, following links or recursive deletion. */
 internal fun transferLocalFolder(
     source: Path, destinationParent: Path, initialName: String, move: Boolean,
+    progress: ((Long) -> Unit)? = null,
     validate: (Path) -> Unit = {}
 ): Path {
     validate(source)
@@ -53,6 +54,7 @@ internal fun transferLocalFolder(
     }
 
     var visited = 0
+    var copiedBytes = 0L
     fun check(p: Path): Path {
         validate(p)
         if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
@@ -84,6 +86,8 @@ internal fun transferLocalFolder(
                                 output.write(buffer,0,size)
                                 digest.update(buffer,0,size)
                                 count += size
+                                copiedBytes=Math.addExact(copiedBytes,size.toLong())
+                                progress?.invoke(copiedBytes)
                             }
                             count
                         }

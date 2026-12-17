@@ -36,13 +36,10 @@ internal enum class PaneTint(val title: String, val color: Color) {
 }
 
 @Composable
-internal fun FolderColors(palette: List<PaneTint>, choose: (Int, PaneTint) -> Unit, onDismiss: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Цвета папок А и Б") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+internal fun FolderColors(palette:List<PaneTint>,choose:(Int,PaneTint)->Unit,lower:Boolean=false,
+    lowerHeight:androidx.compose.ui.unit.Dp?=null,onDismiss:()->Unit) {
+    val colors=MaterialTheme.colorScheme
+    @Composable fun Fields() {
                 for (side in 0..1) {
                     Column(Modifier.selectableGroup(),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         val pane = if (side == 0) "А" else "Б"
@@ -65,9 +62,12 @@ internal fun FolderColors(palette: List<PaneTint>, choose: (Int, PaneTint) -> Un
                         }
                     }
                 }
-            }
-        },
-        confirmButton = { TextButton(onClick=onDismiss) { Text("Готово") } },
-        dismissButton = { TextButton(onClick={ for (side in 0..1) choose(side,PaneTint.default(side)) }) { Text("Сбросить") } },
-    )
+    }
+    if(lower) LilacFlexDockDialog("Цвета папок A и Б",lowerHeight,onDismiss) {
+        Fields()
+        TextButton(onClick={for(side in 0..1)choose(side,PaneTint.default(side))}){Text("Сбросить")}
+    } else AlertDialog(onDismissRequest=onDismiss,title={Text("Цвета папок A и Б", Modifier.fillMaxWidth(), textAlign=androidx.compose.ui.text.style.TextAlign.Center)},
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Fields()}},
+        confirmButton={TextButton(onClick=onDismiss){Text("Готово")}},
+        dismissButton={TextButton(onClick={for(side in 0..1)choose(side,PaneTint.default(side))}){Text("Сбросить")}})
 }

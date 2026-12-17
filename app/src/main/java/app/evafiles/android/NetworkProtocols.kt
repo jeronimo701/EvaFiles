@@ -40,6 +40,17 @@ internal fun ftpDownload(scope: NetworkScope, share: NetworkShare, path: List<St
         size
     }
 
+internal fun ftpDeleteFile(scope: NetworkScope, share: NetworkShare, path:List<String>, password:String) =
+    withFtp(scope,share,password) { ftp ->
+        if (!ftp.changeWorkingDirectory(unixPath(path.dropLast(1)))) throw ftpError("Папка недоступна",ftp)
+        var rows=ftp.mlistDir()
+        if (ftp.replyCode in setOf(500,501,502,504)) rows=ftp.listFiles()
+        if (!FTPReply.isPositiveCompletion(ftp.replyCode) || rows.none { it.isFile && it.name==path.last() })
+            throw ftpError("Выбери обычный файл",ftp)
+        scope.check()
+        if(!ftp.deleteFile(unixPath(path))) throw ftpError("Не удалось удалить файл",ftp)
+    }
+
 private fun ftpError(why: String, ftp: FTPClient): IOException = IOException("FTP: " + why + " (" + ftp.replyCode + ").")
 
 @Suppress("DEPRECATION")
@@ -132,6 +143,14 @@ internal fun sftpDownload(scope: NetworkScope, share: NetworkShare, path: List<S
         val resolved = sftpPath(path)
         if (!channel.lstat(resolved).isReg) throw IOException("SFTP: выбери обычный файл.")
         channel.get(resolved).use { guardedCopy(scope, it, output) }
+    }
+
+internal fun sftpDeleteFile(scope: NetworkScope, share: NetworkShare, path:List<String>, password:String) =
+    withSftp(scope,share,password) { channel ->
+        val target=sftpPath(path)
+        if(!channel.lstat(target).isReg) throw IOException("SFTP: удаляются только обычные файлы.")
+        scope.check()
+        channel.rm(target)
     }
 
 private inline fun <T> withSftp(scope: NetworkScope, share: NetworkShare, password: String, block: (ChannelSftp) -> T): T {

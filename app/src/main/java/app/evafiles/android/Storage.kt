@@ -120,7 +120,7 @@ object Storage {
      * re-reading and comparing both the destination and the source.
      */
     @Synchronized
-    fun transfer(context: Context, source: FileRow, sourceFolder: Uri, destinationFolder: Uri, move: Boolean): TransferResult {
+    fun transfer(context: Context, source: FileRow, sourceFolder: Uri, destinationFolder: Uri, move: Boolean, progress: ((Long, Long?) -> Unit)? = null, verifying: (() -> Unit)? = null): TransferResult {
         for (u in listOf(sourceFolder,destinationFolder,source.uri)) {
             if (u.scheme == "file") SharedFiles.file(context,u) else checkedFolder(u)
         }
@@ -132,7 +132,7 @@ object Storage {
             val to = SharedFiles.file(context,destinationFolder)
             if (actual.parentFile != from) throw IOException("Папка уже не в исходном каталоге.")
             val name = availableName(actual.name, to.list()?.toList() ?: throw IOException("Целевая папка недоступна."))
-            val result = transferLocalFolder(actual.toPath(),to.toPath(),name,move) { entry ->
+            val result = transferLocalFolder(actual.toPath(),to.toPath(),name,move, progress={ copied -> progress?.invoke(copied,null) }) { entry ->
                 SharedFiles.file(context,Uri.fromFile(entry.toFile()))
             }
             return TransferResult(Uri.fromFile(result.toFile()),name,move)
@@ -169,11 +169,12 @@ object Storage {
             if ((meta.second ?: 0L) > 0L || existing.any { comparableName(it.label) == comparableName(targetLabel) })
                 throw UnsafeTarget("Поставщик вернул уже существующее имя или непустой файл. Запись отменена.")
             val streamed = input(context, sourceCurrent.uri)?.use { input ->
-                output(context, target)?.use { output -> copyAndDigest(input, output) }
+                output(context, target)?.use { output -> copyAndDigest(input, output) { bytes -> progress?.invoke(bytes,sourceCurrent.bytes) } }
                     ?: throw IOException("Не удалось открыть новый файл для записи.")
             } ?: throw IOException("Не удалось открыть исходный файл для чтения.")
             if (sourceCurrent.bytes != null && sourceCurrent.bytes != streamed.bytes)
                 throw IOException("Размер источника изменился во время копирования.")
+            verifying?.invoke()
             val copied = fingerprint(context, target)
             if (!streamed.same(copied)) throw IOException("Копия не совпала с исходными данными.")
             if (!move) return TransferResult(target, targetLabel, false)
@@ -278,7 +279,7 @@ object Storage {
         input(context, uri)?.use { copyAndDigest(it, null) }
             ?: throw IOException("Не удалось перечитать файл для проверки.")
 
-    private fun copyAndDigest(input: InputStream, output: OutputStream?): Fingerprint {
+    private fun copyAndDigest(input: InputStream, output: OutputStream?, progress: ((Long) -> Unit)? = null): Fingerprint {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         var bytes = 0L
@@ -290,6 +291,7 @@ object Storage {
             output?.write(buffer, 0, n)
             digest.update(buffer, 0, n)
             bytes = Math.addExact(bytes, n.toLong())
+            progress?.invoke(bytes)
         }
         output?.flush()
         return Fingerprint(bytes, digest.digest())
