@@ -212,21 +212,56 @@ internal fun PinMenuContent(
     }
 }
 
+// Move by the visible neighbour's stable ID, leaving filtered pins in place.
+internal fun swapPinnedPlaces(pins: List<EvaPlace>, id: String, neighbour: String): List<EvaPlace> {
+    val from = pins.indexOfFirst { it.id == id }
+    val to = pins.indexOfFirst { it.id == neighbour }
+    if (from < 0 || to < 0 || from == to) return pins
+    return pins.toMutableList().also { it[from] = pins[to]; it[to] = pins[from] }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SourcePinStrip(
     pinned: List<EvaPlace>, current: EvaPlace?, open: (EvaPlace) -> Unit, add: () -> Unit,
+    move: (String, String) -> Unit, unpin: (EvaPlace) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     val badges = remember(pinned) { pinBadgeLabels(pinned.map { it.label }) }
     val canPin = current != null && pinned.none { it.signature == current.signature }
-    LilacNetworkSection("Закреплённое")
+    var editPin by remember { mutableStateOf<String?>(null) }
+    LilacNetworkSection(if (pinned.isEmpty()) "Закреплённое" else "Закреплённое · удержи значок")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         pinned.forEachIndexed { index, pin ->
             key(pin.id) {
-                Box(Modifier.size(48.dp).evaGlassControl().clickable(role = Role.Button) { open(pin) }
-                    .semantics { contentDescription = pin.label }, contentAlignment = Alignment.Center) {
-                    PinBadgeText(badges[index], pinBadgeInk(index))
+                Box(Modifier.size(48.dp)) {
+                    Box(Modifier.fillMaxSize().evaGlassControl().combinedClickable(
+                        role = Role.Button, onClick = { open(pin) },
+                        onLongClickLabel = "Управлять закреплённой папкой",
+                        onLongClick = { editPin = pin.id })
+                        .semantics { contentDescription = pin.label }, contentAlignment = Alignment.Center) {
+                        PinBadgeText(badges[index], pinBadgeInk(index))
+                    }
+                    val left = pinned.getOrNull(index - 1)
+                    val right = pinned.getOrNull(index + 1)
+                    DropdownMenu(expanded = editPin == pin.id, onDismissRequest = { editPin = null },
+                        containerColor = c.surfaceContainer) {
+                        Text(pin.label, Modifier.widthIn(max = 240.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        DropdownMenuItem(text = { Text("Переместить влево") }, enabled = left != null, onClick = {
+                            editPin = null
+                            left?.let { move(pin.id, it.id) }
+                        })
+                        DropdownMenuItem(text = { Text("Переместить вправо") }, enabled = right != null, onClick = {
+                            editPin = null
+                            right?.let { move(pin.id, it.id) }
+                        })
+                        DropdownMenuItem(text = { Text("Открепить", color = c.error) }, onClick = {
+                            editPin = null
+                            unpin(pin)
+                        })
+                    }
                 }
             }
         }

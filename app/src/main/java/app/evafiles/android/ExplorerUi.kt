@@ -1257,11 +1257,12 @@ internal fun SourcePicker(volumes: List<Pair<android.net.Uri,String>>, canEnable
     onSelect: ()->Unit, onNetwork: ()->Unit, onTelegram: ()->Unit, telegramShown:Boolean=true, lower:Boolean=false,
     lowerHeight: androidx.compose.ui.unit.Dp?=null, onTrash: (() -> Unit)?=null,
     quickPins: List<EvaPlace>? = null, currentPin: EvaPlace? = null,
-    onQuickPinOpen: (EvaPlace) -> Unit = {}, onQuickPinAdd: () -> Unit = {}) {
+    onQuickPinOpen: (EvaPlace) -> Unit = {}, onQuickPinAdd: () -> Unit = {},
+    onQuickPinMove: (String, String) -> Unit = {_,_->}, onQuickPinRemove: (EvaPlace) -> Unit = {}) {
     LilacNetworkDialog(onDismiss=onDismiss,title="Источник панели",eyebrow="Eva Files · подключение",
         bodyKey="pick-source",tabletop=lower,maxPopupHeight=lowerHeight,
         confirm={ TextButton(onClick=onDismiss){Text("Закрыть")} }) {
-        quickPins?.let { SourcePinStrip(it,currentPin,onQuickPinOpen,onQuickPinAdd) }
+        quickPins?.let { SourcePinStrip(it,currentPin,onQuickPinOpen,onQuickPinAdd,onQuickPinMove,onQuickPinRemove) }
         volumes.forEach { volume -> LilacNetworkAction(onClick={onLocal(volume)}) {Text(volume.second)} }
         if (onTrash!=null) LilacNetworkAction(onClick=onTrash){Text("Корзина EvaFiles")}
         if(canEnable && volumes.isEmpty()) {

@@ -490,6 +490,14 @@ class MainActivity : ComponentActivity() {
                         currentPin=pinnedFolder(side),
                         onQuickPinOpen={ place -> sourceSide=null; openPlace(side,place) },
                         onQuickPinAdd={ keepFolder(side) },
+                        onQuickPinMove={ id, neighbour ->
+                            val reordered = swapPinnedPlaces(savedPlaces, id, neighbour)
+                            if (reordered !== savedPlaces) { savedPlaces = reordered; placeStore.save(reordered) }
+                        },
+                        onQuickPinRemove={ place ->
+                            savedPlaces = savedPlaces.filterNot { it.id == place.id }
+                            placeStore.save(savedPlaces)
+                        },
                         onTrash=if(!SharedFiles.granted()) null else { {
                             val trash=LocalTrash.roots(this)
                             val current=path[side].lastOrNull()?.uri?.path.orEmpty()
