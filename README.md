@@ -1,16 +1,20 @@
-![EvaFiles](docs/banner.png)
+![EvaFiles](docs/banner.svg)
 
 # EvaFiles
 
+[**Скачать последнюю версию**](https://github.com/jeronimo701/EvaFiles/releases/latest) · [Все выпуски](https://github.com/jeronimo701/EvaFiles/releases)
+
+[![Добавить в Obtainium](docs/add-to-obtainium.svg)](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2Fjeronimo701%2FEvaFiles)
+
+Для автоматических обновлений установите [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest), затем нажмите кнопку выше и подтвердите добавление приложения.
+
 Двухпанельный файловый менеджер Android: локальные папки, SMB, SFTP, FTP/FTPS, архивы и адаптация к складному экрану.
 
-**[Последний релиз](https://github.com/jeronimo701/EvaFiles/releases/latest)** · [Изменения](CHANGELOG.md) · [Исходный архив](https://github.com/jeronimo701/EvaFiles/releases/download/v1.1.6/EvaFiles-1.1.6-source.zip)
-
-## Скачать 1.1.6
+## Скачать
 
 | Файл | Назначение |
 | --- | --- |
-| [EvaFiles-1.1.6.apk](https://github.com/jeronimo701/EvaFiles/releases/download/v1.1.6/EvaFiles-1.1.6.apk) | Готовый APK |
+| [Скачать APK](https://github.com/jeronimo701/EvaFiles/releases/latest) | Готовый APK |
 
 Нужен **Android 8.0 или новее**. APK устанавливается напрямую на устройство. Для обновления уже установленного приложения нужна совместимая подпись; ключи в исходники не включены. Собственная сборка, подписанная другим ключом, не обновит официальный APK поверх установленной копии.
 
