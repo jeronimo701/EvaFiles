@@ -17,3 +17,7 @@ Runtime library dependencies are resolved by Gradle; the source archive does not
 
 Gradle also resolves transitive libraries; their POMs specify their upstream terms. JUnit 4 (EPL 1.0) is test-only.
 Apache-2.0 text is included with the upstream Commons Net notices. The project itself is not assigned any new license by this document.
+
+## Telegram native components
+
+The packaged TDLib and OpenSSL-related native libraries retain their upstream license notices in `licenses/TDLib-LICENSE_1_0.txt` and `licenses/OpenSSL-LICENSE.txt` (or corresponding paths within the source tree). TDLib: https://github.com/tdlib/td ; OpenSSL: https://www.openssl.org/ .

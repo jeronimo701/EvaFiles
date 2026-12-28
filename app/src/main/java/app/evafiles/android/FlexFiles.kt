@@ -3,6 +3,7 @@ package app.evafiles.android
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -15,6 +16,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -98,6 +104,15 @@ internal fun FlexFilesControls(
     }
     var palette by remember(prefs) { mutableStateOf(flexPalette(prefs.getString("palette.v1",null))) }
     var choose by rememberSaveable { mutableStateOf(false) }
+    var gridArea by remember { mutableStateOf(Rect.Zero) }
+    var panelArea by remember { mutableStateOf(Rect.Zero) }
+    var paletteDrag by remember { mutableStateOf<Pair<String,Offset>?>(null) }
+    var pendingAdd by remember { mutableStateOf<Pair<String,Offset?>?>(null) }
+    var paletteNote by remember { mutableStateOf<String?>(null) }
+    fun setPalette(id:String, add:Boolean) {
+        palette = if(add) palette+id else palette-id
+        prefs.edit().putString("palette.v1",palette.sorted().joinToString(",")).apply()
+    }
     var editing by rememberSaveable(contextMode) { mutableStateOf<String?>(null) }
     var drag by remember { mutableStateOf<FlexDrag?>(null) }
     val visible = if (contextMode) controls else controls.filter { it.key in palette }
@@ -116,32 +131,32 @@ internal fun FlexFilesControls(
         drag = null
     }
     LaunchedEffect(edit, prefix) { if (!edit) { choose = false; editing = null; drag = null } }
-    if (edit && choose && !contextMode) AlertDialog(
-        onDismissRequest = { choose = false },
-        title = { Text("Кнопки Flex") },
-        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-            controls.forEach { action ->
-                Row(Modifier.fillMaxWidth().heightIn(min=48.dp), verticalAlignment=Alignment.CenterVertically) {
-                    Text(action.label, Modifier.weight(1f))
-                    Switch(action.key in palette, onCheckedChange = { checked ->
-                        palette = if (checked) palette + action.key else palette - action.key
-                        prefs.edit().putString("palette.v1", palette.sorted().joinToString(",")).apply()
-                        if (!checked && editing == action.key) editing = null
-                    })
-                }
-            }
-        } },
-        confirmButton = { TextButton(onClick = { choose=false }) { Text("Готово") } }
-    )
-    Column(modifier.fillMaxSize().clip(shape)
+    Box(modifier.fillMaxSize().onGloballyPositioned{panelArea=it.boundsInRoot()}.clip(shape)
         .background(Brush.verticalGradient(listOf(colors.primaryContainer.copy(alpha=.53f), colors.surfaceVariant.copy(alpha=.25f))))
         .border(1.dp, colors.primary.copy(alpha=.35f), shape).padding(5.dp)) {
+      Column(Modifier.fillMaxSize()) {
         if (edit) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment=Alignment.CenterVertically) {
-            if (!contextMode) TextButton(onClick={ choose=true }, contentPadding=PaddingValues(horizontal=8.dp)){ Text("+ Кнопки") }
-            TextButton(onClick={ reset() }, contentPadding=PaddingValues(horizontal=8.dp)){ Text("Сбросить позиции") }
-            Text("Шаг сетки 12", modifier=Modifier.padding(horizontal=6.dp), style=MaterialTheme.typography.labelSmall)
+            if (!contextMode) TextButton(onClick={choose=!choose;paletteNote=null},contentPadding=PaddingValues(horizontal=8.dp)){
+                Text(if(choose) "Скрыть кнопки" else "+ Кнопки")
+            }
+            TextButton(onClick={ reset() },contentPadding=PaddingValues(horizontal=8.dp)){Text("Сбросить позиции")}
+            Text("Шаг сетки 12",modifier=Modifier.padding(horizontal=6.dp),style=MaterialTheme.typography.labelSmall)
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        if(edit && choose && !contextMode) {
+            val available=controls.filterNot{it.key in palette}
+            if(paletteNote!=null) Text(paletteNote.orEmpty(),Modifier.padding(horizontal=5.dp),style=MaterialTheme.typography.labelSmall)
+            else Text(if(available.isEmpty())"Все кнопки уже на панели" else "Удержите и перетащите кнопку на сетку или просто нажмите",
+                Modifier.padding(horizontal=5.dp),style=MaterialTheme.typography.labelSmall)
+            if(available.isNotEmpty()) LazyFlexTray(available,
+                onTap={ key -> pendingAdd=key to null },
+                updateDrag={ key,point -> paletteDrag=point?.let{key to it} },
+                onDrop={ key,point ->
+                    paletteDrag=null
+                    if(gridArea.contains(point)) pendingAdd=key to point
+                    else paletteNote="Отпустите кнопку на сетке"
+                })
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned{gridArea=it.boundsInRoot()}) {
             val w=maxWidth.value.coerceAtLeast(1f)
             val h=maxHeight.value.coerceAtLeast(1f)
             val density=LocalDensity.current.density
@@ -172,11 +187,21 @@ internal fun FlexFilesControls(
                     ?: nearestFlexSlot(estimate(action.key,relative.copy(scale=1f)),w,h,taken)
                 if(slot!=null) placed[action.key]=slot
             }
-            fun place(id:String,x:Float,y:Float,scale:Float){
+            fun place(id:String,x:Float,y:Float,scale:Float):Boolean {
                 val relative=ControlPlacement(x/w,y/h,scale.coerceIn(minScale(id),1.5f))
-                nearestFlexSlot(estimate(id,relative),w,h,placed.filterKeys{it!=id}.values)?.let {
-                    save(id,relative.copy(x=it.left/w,y=it.top/h))
-                }
+                val slot=nearestFlexSlot(estimate(id,relative),w,h,placed.filterKeys{it!=id}.values) ?: return false
+                save(id,relative.copy(x=slot.left/w,y=slot.top/h))
+                return true
+            }
+            LaunchedEffect(pendingAdd) {
+                val request=pendingAdd ?: return@LaunchedEffect
+                val point=request.second?.minus(gridArea.topLeft)?.div(density)
+                if(place(request.first,point?.x?.minus(bWidth/2f) ?: 0f,point?.y?.minus(bHeight/2f) ?: 0f,1f)){
+                    setPalette(request.first,true)
+                    editing=request.first
+                    paletteNote=null
+                } else paletteNote="Нет свободного места. Передвиньте или уберите другую кнопку."
+                pendingAdd=null
             }
             if(edit) Canvas(Modifier.fillMaxSize()) {
                 val inc=GRID.dp.toPx()
@@ -255,9 +280,53 @@ internal fun FlexFilesControls(
                     Row(Modifier.align(Alignment.BottomStart).zIndex(8f).background(colors.surface,RoundedCornerShape(12.dp))) {
                         TextButton(onClick={scale(-.12f)},contentPadding=PaddingValues(horizontal=7.dp)){Text("−")}
                         TextButton(onClick={scale(.12f)},contentPadding=PaddingValues(horizontal=7.dp)){Text("+")}
+                        if(id!="pad" && !contextMode) TextButton(onClick={setPalette(id,false);editing=null},
+                            contentPadding=PaddingValues(horizontal=7.dp)){Text("Убрать кнопку")}
                         TextButton(onClick={editing=null},contentPadding=PaddingValues(horizontal=7.dp)){Text("Убрать выделение")}
                     }
                 }
+            }
+        }
+      }
+      paletteDrag?.let { (id,point) ->
+        val title=controls.firstOrNull{it.key==id}?.label.orEmpty()
+        val delta=point-panelArea.topLeft
+        val x=(delta.x-(60f*LocalDensity.current.density)).coerceAtLeast(0f)
+        val y=(delta.y-(50f*LocalDensity.current.density)).coerceAtLeast(0f)
+        Surface(Modifier.zIndex(20f).offset{IntOffset(x.roundToInt(),y.roundToInt())},shape=RoundedCornerShape(15.dp),
+            color=colors.primaryContainer,tonalElevation=4.dp) { Text(title,Modifier.padding(horizontal=9.dp,vertical=7.dp),style=MaterialTheme.typography.labelMedium) }
+      }
+    }
+}
+
+@Composable
+private fun LazyFlexTray(items:List<FlexAction>,onTap:(String)->Unit,
+    updateDrag:(String,Offset?)->Unit,onDrop:(String,Offset)->Unit) {
+    val c=MaterialTheme.colorScheme
+    val shape=RoundedCornerShape(14.dp)
+    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().padding(vertical=4.dp),
+        horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        items(items.size,key={items[it].key}){ index ->
+            val a=items[index]
+            var origin by remember(a.key){mutableStateOf(Offset.Zero)}
+            val update by rememberUpdatedState(updateDrag)
+            val finish by rememberUpdatedState(onDrop)
+            Box(Modifier.heightIn(min=45.dp).clip(shape)
+                .background(Brush.verticalGradient(listOf(c.primaryContainer,c.surfaceContainer)))
+                .border(1.dp,c.primary.copy(alpha=.42f),shape)
+                .onGloballyPositioned{origin=it.positionInRoot()}
+                .pointerInput(a.key){
+                    var end=Offset.Zero
+                    // Hold first so horizontal scrolling remains available in the tray.
+                    detectDragGesturesAfterLongPress(
+                        onDragStart={ local -> end=origin+local;update(a.key,end) },
+                        onDragEnd={finish(a.key,end)},
+                        onDragCancel={update(a.key,null)}
+                    ){ change, _ -> change.consume();end=origin+change.position;update(a.key,end) }
+                }
+                .clickable(role=Role.Button,onClick={onTap(a.key)})
+                .padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.Center){
+                Text(a.label,style=MaterialTheme.typography.labelMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         }
     }

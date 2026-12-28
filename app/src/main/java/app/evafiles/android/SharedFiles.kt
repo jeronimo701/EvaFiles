@@ -44,7 +44,7 @@ internal object SharedFiles {
             throw SecurityException("Хранилище отключено или Android защищает папку.")
         return disk
     }
-    fun mime(file: File) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "application/octet-stream"
+    fun mime(file: File) = if(isApkFile(file.name,file.isDirectory)) APK_MIME else MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "application/octet-stream"
     fun list(context: Context, uri: Uri): List<FileRow> {
         val roots = volumes(context).mapNotNull {it.first.path}
         val dir = checked(uri,roots)

@@ -39,7 +39,7 @@ class FolderSortingTest {
             PaneFile("c","Архив",false,modifiedAt=0),
             PaneFile("e","Схема",false,modifiedAt=2000)
         )
-        assertEquals(listOf("a","e","d","c","b"),sortedFolderRows(rows,FolderOrder.NEWEST).map{it.id})
+        assertEquals(listOf("d","a","e","c","b"),sortedFolderRows(rows,FolderOrder.NEWEST).map{it.id})
         assertEquals(listOf("d","a","e","c","b"),sortedFolderRows(rows,FolderOrder.OLDEST).map{it.id})
         assertEquals("Дата неизвестна",modificationLabel(null))
     }
@@ -53,5 +53,35 @@ class FolderSortingTest {
         )
         assertEquals(listOf("4","1","2","3"),sortedFolderRows(rows,FolderOrder.NAME_ASC).map{it.id})
         assertEquals(listOf("1","4","3","2"),sortedFolderRows(rows,FolderOrder.NAME_DESC).map{it.id})
+    }
+    @Test fun nestedModificationNotBirthTimeChangesOnlyFolderBucket() {
+        val rows=listOf(
+            PaneFile("newestFile","newest.txt",false,modifiedAt=1300,createdAt=1),
+            PaneFile("newerDirectoryEntry","Beta",true,modifiedAt=500,createdAt=800),
+            PaneFile("editedContents","Alpha",true,modifiedAt=50,createdAt=1,contentsModifiedAt=900),
+            PaneFile("oldFile","old.txt",false,modifiedAt=100,createdAt=99_000),
+            PaneFile("unknownDirectory","Unknown",true,createdAt=99_000)
+        )
+        assertEquals(listOf("editedContents","newerDirectoryEntry","unknownDirectory","newestFile","oldFile"),
+          sortedFolderRows(rows,FolderOrder.NEWEST).map{it.id})
+        assertEquals(listOf("newerDirectoryEntry","editedContents","unknownDirectory","oldFile","newestFile"),
+          sortedFolderRows(rows,FolderOrder.OLDEST).map{it.id})
+    }
+    @Test fun disablingFolderFirstMixesTypesInBothDirectionsAndPersistsAcrossRuleChanges(){
+        val rows=listOf(
+            PaneFile("d","Beta",true,modifiedAt=50,contentsModifiedAt=200),
+            PaneFile("a","Alpha",false,modifiedAt=400),
+            PaneFile("c","Gamma",false,modifiedAt=100),
+            PaneFile("u","Unknown",true)
+        )
+        val mixed=SortRules().withFoldersFirst(false).current(down,FolderOrder.NEWEST)
+        assertFalse(mixed.foldersFirst)
+        assertFalse(mixed.all(FolderOrder.OLDEST).foldersFirst)
+        assertEquals(FolderOrder.NEWEST,mixed.withFoldersFirst(true).order(down))
+        assertEquals(listOf("a","d","c","u"),sortedFolderRows(rows,FolderOrder.NEWEST,false).map{it.id})
+        assertEquals(listOf("c","d","a","u"),sortedFolderRows(rows,FolderOrder.OLDEST,false).map{it.id})
+        assertEquals(listOf("a","d","c","u"),sortedFolderRows(rows,FolderOrder.NAME_ASC,false).map{it.id})
+        assertEquals(listOf("u","c","d","a"),sortedFolderRows(rows,FolderOrder.NAME_DESC,false).map{it.id})
+        assertEquals(listOf("d","u","a","c"),sortedFolderRows(rows,FolderOrder.NEWEST,true).map{it.id})
     }
 }

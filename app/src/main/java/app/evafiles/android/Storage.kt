@@ -22,7 +22,8 @@ data class FileRow(
     val mime: String,
     val bytes: Long?,
     val modified: Long?,
-    val created: Long? = null
+    val created: Long? = null,
+    val contentsModified: Long? = null
 )
 
 data class TransferResult(
@@ -65,8 +66,37 @@ object Storage {
         return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
     }
 
-    fun list(context: Context, folder: Uri): List<FileRow> {
-        if (folder.scheme == "file") return SharedFiles.list(context, folder)
+    fun list(context: Context, folder: Uri, contents: Boolean = false, cancelled: () -> Boolean = { false }): List<FileRow> {
+        val rows=if(folder.scheme=="file")SharedFiles.list(context,folder) else listDocuments(context,folder)
+        // Network protocols and cloud/virtual providers expose their own row dates.
+        // Never enumerate a remote tree just to render the parent folder.
+        if(!contents || (folder.scheme!="file" && folder.authority !in localDocuments))return rows
+        val deadline=System.nanoTime()+if(folder.scheme=="file")1_650_000_000L else 1_250_000_000L
+        fun expired()=cancelled() || System.nanoTime()>=deadline
+        val dirs=rows.count{it.isDir}.coerceAtLeast(1)
+        val limit=(12_000/dirs).coerceIn(12,2_400)
+        val roots=if(folder.scheme=="file")SharedFiles.volumes(context).mapNotNull {it.first.path} else emptyList()
+        return rows.map { row ->
+            if(!row.isDir||expired()) row else {
+                val result=if(folder.scheme=="file"){
+                    val path=java.io.File(row.uri.path ?: return@map row).toPath()
+                    effectiveFolderTime(path,row.modified,limit,minOf(limit,240),::expired){child,take->
+                        localFreshnessChildren(child,take,{permittedSharedPath(it.toString(),roots)},::expired)
+                    }
+                }else{
+                    effectiveFolderTime(row.uri,row.modified,limit,minOf(limit,100),::expired){child,take->
+                        listDocuments(context,child,take,::expired).map{FreshnessNode(it.uri,it.isDir,it.modified)}
+                    }
+                }
+                row.copy(contentsModified=result.modified)
+            }
+        }
+    }
+
+    private val localDocuments=setOf("com.android.externalstorage.documents","com.android.providers.downloads.documents",
+        "com.android.providers.media.documents")
+
+    private fun listDocuments(context: Context, folder: Uri, take:Int?=null, cancelled:()->Boolean={false}): List<FileRow> {
         checkedFolder(folder)
         val id = DocumentsContract.getDocumentId(folder)
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(folder, id)
@@ -79,9 +109,9 @@ object Storage {
             val types = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
             val sizes = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
             val modified = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-            while (c.moveToNext()) {
+            while ((take==null || rows.size<take) && !cancelled() && c.moveToNext()) {
                 checkThread()
-                if (rows.size == MAX_CHILDREN) throw IOException("В папке больше 10 000 записей. Выбери папку поменьше.")
+                if (rows.size == MAX_CHILDREN && take==null) throw IOException("В папке больше 10 000 записей. Выбери папку поменьше.")
                 val docId = c.getString(ids)?.takeIf(String::isNotEmpty)
                     ?: throw IOException("Поставщик файлов вернул запись без идентификатора.")
                 val label = if (labels >= 0) c.getString(labels) ?: docId else docId
@@ -92,6 +122,7 @@ object Storage {
                 rows.add(FileRow(label, DocumentsContract.buildDocumentUriUsingTree(folder, docId), isDir, type, bytes, time))
             }
         }
+        if(take!=null)return rows
         return rows.sortedWith(compareByDescending<FileRow> { it.isDir }
             .thenBy { it.label.lowercase(Locale.ROOT) }
             .thenBy { it.label })
@@ -120,7 +151,7 @@ object Storage {
      * re-reading and comparing both the destination and the source.
      */
     @Synchronized
-    fun transfer(context: Context, source: FileRow, sourceFolder: Uri, destinationFolder: Uri, move: Boolean): TransferResult {
+    fun transfer(context: Context, source: FileRow, sourceFolder: Uri, destinationFolder: Uri, move: Boolean, progress: ((Long, Long?) -> Unit)? = null, verifying: (() -> Unit)? = null): TransferResult {
         for (u in listOf(sourceFolder,destinationFolder,source.uri)) {
             if (u.scheme == "file") SharedFiles.file(context,u) else checkedFolder(u)
         }
@@ -132,7 +163,7 @@ object Storage {
             val to = SharedFiles.file(context,destinationFolder)
             if (actual.parentFile != from) throw IOException("Папка уже не в исходном каталоге.")
             val name = availableName(actual.name, to.list()?.toList() ?: throw IOException("Целевая папка недоступна."))
-            val result = transferLocalFolder(actual.toPath(),to.toPath(),name,move) { entry ->
+            val result = transferLocalFolder(actual.toPath(),to.toPath(),name,move, progress={ copied -> progress?.invoke(copied,null) }) { entry ->
                 SharedFiles.file(context,Uri.fromFile(entry.toFile()))
             }
             return TransferResult(Uri.fromFile(result.toFile()),name,move)
@@ -169,11 +200,12 @@ object Storage {
             if ((meta.second ?: 0L) > 0L || existing.any { comparableName(it.label) == comparableName(targetLabel) })
                 throw UnsafeTarget("Поставщик вернул уже существующее имя или непустой файл. Запись отменена.")
             val streamed = input(context, sourceCurrent.uri)?.use { input ->
-                output(context, target)?.use { output -> copyAndDigest(input, output) }
+                output(context, target)?.use { output -> copyAndDigest(input, output) { bytes -> progress?.invoke(bytes,sourceCurrent.bytes) } }
                     ?: throw IOException("Не удалось открыть новый файл для записи.")
             } ?: throw IOException("Не удалось открыть исходный файл для чтения.")
             if (sourceCurrent.bytes != null && sourceCurrent.bytes != streamed.bytes)
                 throw IOException("Размер источника изменился во время копирования.")
+            verifying?.invoke()
             val copied = fingerprint(context, target)
             if (!streamed.same(copied)) throw IOException("Копия не совпала с исходными данными.")
             if (!move) return TransferResult(target, targetLabel, false)
@@ -278,7 +310,7 @@ object Storage {
         input(context, uri)?.use { copyAndDigest(it, null) }
             ?: throw IOException("Не удалось перечитать файл для проверки.")
 
-    private fun copyAndDigest(input: InputStream, output: OutputStream?): Fingerprint {
+    private fun copyAndDigest(input: InputStream, output: OutputStream?, progress: ((Long) -> Unit)? = null): Fingerprint {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         var bytes = 0L
@@ -290,6 +322,7 @@ object Storage {
             output?.write(buffer, 0, n)
             digest.update(buffer, 0, n)
             bytes = Math.addExact(bytes, n.toLong())
+            progress?.invoke(bytes)
         }
         output?.flush()
         return Fingerprint(bytes, digest.digest())
@@ -300,6 +333,7 @@ object Storage {
     }
 
     private fun actualMime(row: FileRow): String {
+        if(isApkFile(row.label,row.isDir))return APK_MIME
         if (row.mime.isNotBlank() && row.mime != DEFAULT_MIME) return row.mime
         val extension = row.label.substringAfterLast('.', "").lowercase(Locale.ROOT)
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: DEFAULT_MIME

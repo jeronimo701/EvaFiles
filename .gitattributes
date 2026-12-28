@@ -5,3 +5,5 @@
 *.jar binary
 *.ttf binary
 licenses/** -text -whitespace
+
+*.so binary

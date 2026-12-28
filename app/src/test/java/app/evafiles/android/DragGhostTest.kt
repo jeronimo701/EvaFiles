@@ -7,14 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DragGhostTest {
-    @Test fun ghostFollowsBothAxesAndStaysBelowFinger() {
+    @Test fun ghostFollowsBothAxesAndStaysAboveFinger() {
         val host=Size(420f,600f)
         val card=Size(150f,40f)
-        assertEquals(IntOffset(25,120),dragGhostOffset(Offset(100f,100f),host,card,20f))
-        assertEquals(IntOffset(225,260),dragGhostOffset(Offset(300f,240f),host,card,20f))
+        assertEquals(IntOffset(25,40),dragGhostOffset(Offset(100f,100f),host,card,20f))
+        assertEquals(IntOffset(225,180),dragGhostOffset(Offset(300f,240f),host,card,20f))
     }
 
-    @Test fun ghostStaysInBoundsAndFlipsAboveAtBottom() {
+    @Test fun ghostStaysInBoundsNearScreenEdges() {
         val host=Size(420f,600f)
         val card=Size(150f,40f)
         assertEquals(IntOffset(0,0),dragGhostOffset(Offset(-20f,-50f),host,card,20f))

@@ -49,14 +49,18 @@ internal fun rememberFileFeedback(): FileFeedback {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FeedbackSettings(feedback:FileFeedback,onDismiss:()->Unit) {
+internal fun FeedbackSettings(feedback:FileFeedback,lower:Boolean=false,lowerHeight:androidx.compose.ui.unit.Dp?=null,onDismiss:()->Unit) {
     val options=feedback.options
-    ModalBottomSheet(onDismissRequest=onDismiss) {
+    @Composable fun Fields() {
+        FeedbackToggle("Тактильный отклик",options.haptics) { feedback.update(options.copy(haptics=it)) }
+        FeedbackToggle("Звук подтверждения",options.sound) { feedback.update(options.copy(sound=it)) }
+        Text("Системные настройки Android могут отключать оба сигнала.",style=MaterialTheme.typography.bodySmall)
+    }
+    if(lower) LilacFlexDockDialog("Отклик",lowerHeight,onDismiss){Fields()}
+    else ModalBottomSheet(onDismissRequest=onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=18.dp)) {
             Text("Отклик",style=MaterialTheme.typography.titleLarge)
-            FeedbackToggle("Тактильный отклик",options.haptics) { feedback.update(options.copy(haptics=it)) }
-            FeedbackToggle("Звук подтверждения",options.sound) { feedback.update(options.copy(sound=it)) }
-            Text("Системные настройки Android могут отключать оба сигнала.",style=MaterialTheme.typography.bodySmall)
+            Fields()
             TextButton(onClick=onDismiss,modifier=Modifier.align(Alignment.End)){Text("Готово")}
         }
     }
@@ -68,5 +72,25 @@ private fun FeedbackToggle(label:String, value:Boolean,onChange:(Boolean)->Unit)
         verticalAlignment=Alignment.CenterVertically) {
         Text(label,Modifier.weight(1f))
         Switch(checked=value,onCheckedChange=null)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SourceSettings(telegramShown:Boolean,onChange:(Boolean)->Unit,onTelegramSettings:()->Unit,onAppearance:()->Unit,lower:Boolean=false,
+    lowerHeight:androidx.compose.ui.unit.Dp?=null,onDismiss:()->Unit) {
+    @Composable fun Fields() {
+        FeedbackToggle("Показывать Telegram",telegramShown,onChange)
+        Text("Если выключить, источник исчезнет с панелей. Привязка группы сохранится.",style=MaterialTheme.typography.bodySmall)
+        if(telegramShown) LilacNetworkAction(onClick=onTelegramSettings){Text("Настройки Telegram")}
+        LilacNetworkAction(onClick=onAppearance){Text("Темы и стекло")}
+    }
+    if(lower) LilacFlexDockDialog("Настройки",lowerHeight,onDismiss){Fields()}
+    else ModalBottomSheet(onDismissRequest=onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=20.dp).padding(bottom=18.dp)) {
+            Text("Настройки",style=MaterialTheme.typography.titleLarge)
+            Fields()
+            TextButton(onClick=onDismiss,modifier=Modifier.align(Alignment.End)){Text("Готово")}
+        }
     }
 }

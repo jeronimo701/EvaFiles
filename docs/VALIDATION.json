@@ -1,26 +1,28 @@
 {
-  "version": "1.1.6",
-  "apks": [
-    {
-      "file": "EvaFiles-1.1.6.apk",
-      "package": "app.evafiles.android",
-      "version_code": "18",
-      "version": "1.1.6",
-      "sha256": "20435665f6c913c74662f9079d8e84e53a1b2f435d4cc9f4693e43063eb0c0d4",
-      "bytes": 14906407,
-      "debuggable": false,
-      "emulator_launch": true,
-      "signature_verified": true,
-      "certificate_sha256": "23181033f6f9f79dd03451e8ad85f8d026a920f582cfb8f9a142ab38d26e20b8"
-    }
-  ],
-  "min_android": "8.0",
-  "min_sdk": 26,
-  "source_archive": "EvaFiles-1.1.6-source.zip",
-  "source_sha256": "95ee48d5e9d5723cf8a80ef0f4403cae499931eb3ac0f68149b44b795bbc9781",
-  "source_secret_pattern_scan": "no matches",
-  "unit_tests": 51,
-  "node_test_scenarios": null,
-  "physical_phone_tested": false,
-  "signing_keys_in_source": false
+  "version": "1.1.25/code37",
+  "package": "app.evafiles.android",
+  "apk_bytes": 27338419,
+  "apk_sha256": "69571C84AA64C2B1459E9FD0B94FF626322B9E9A93B3D3FDD2603AC2D104175F",
+  "source_bytes": 26810436,
+  "source_sha256": "263003A852F762558BBA057D69FE05B8FB9AA14CD5F12EDE98D2B2008E2A5E88",
+  "source_same_as_verified_prebuild": true,
+  "signer_sha256": "23181033f6f9f79dd03451e8ad85f8d026a920f582cfb8f9a142ab38d26e20b8",
+  "signature_v2_v3": true,
+  "zipalign_16k": true,
+  "elf_load_alignment_16k_or_more": true,
+  "native_libraries_identical": 5,
+  "resource_entries_identical": true,
+  "manifest_version_only": true,
+  "permissions_unchanged": true,
+  "gradle": "8.11.1, AGP8.9.2, Kotlin2.0.21, offline 49 executed tasks",
+  "unit": {
+    "new_glyph_cases_passed": 3,
+    "failed": 0,
+    "passed": 95,
+    "total": 101,
+    "skipped": 6
+  },
+  "physical": "NOT RUN: visual Android layouts and touch remain pending; pure palette contrast tested on 4 themes, glyphs compile, slot 19+14+4 dp within 38 dp; no install or emulator",
+  "lint": "lintVitalRelease not run, same baseline",
+  "user_acceptance": "Owner accepted the delivered build on his phone; independent device test not run."
 }

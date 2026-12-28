@@ -91,6 +91,31 @@ class NetworkStorage(context: Context) {
         return bytes
     }
 
+    fun deleteOrdinaryFile(share: NetworkShare, path: List<String>, password: String) {
+        validateEndpoint(share)
+        val segments=networkRoot(share)+path
+        require((share.protocol!=NetworkProtocol.SMB || segments.size>=2) && path.isNotEmpty() && segments.all(::isNetworkName)) { "Выбери обычный файл." }
+        val scope=profiles.scope(share)
+        scope.check()
+        when(share.protocol) {
+            NetworkProtocol.SMB -> withSmb(scope,share,password) { session ->
+                val tree=session.connectShare(segments.first()) as? DiskShare ?: throw IOException("Ресурс SMB недоступен.")
+                tree.use {
+                    val parent=smbPath(segments.drop(1).dropLast(1))
+                    val row=it.list(parent).firstOrNull { entry -> entry.fileName==segments.last() }
+                        ?: throw IOException("Файл SMB больше недоступен.")
+                    val attrs=row.fileAttributes
+                    if((attrs and (FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value or FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value))!=0L)
+                        throw IOException("SMB: удаляются только обычные файлы.")
+                    scope.check()
+                    it.rm(smbPath(segments.drop(1)))
+                }
+            }
+            NetworkProtocol.SFTP -> sftpDeleteFile(scope,share,segments,password)
+            NetworkProtocol.FTP,NetworkProtocol.FTPS -> ftpDeleteFile(scope,share,segments,password)
+        }
+    }
+
     private fun smbPath(parts: List<String>): String {
         require(parts.none { it.any { ch -> ch in ":*?<>|\"" } }) { "Имя не поддерживается SMB." }
         return parts.joinToString("\\")
